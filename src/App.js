@@ -16,9 +16,10 @@ const SYSTEM_PROMPT = `You are a digital forensics expert specialising in image 
   "recommendation": "<what a forensic investigator should do next>"
 }
 
-Always include these indicators: Lighting Consistency, Shadow Direction, Noise Uniformity, Edge Artefacts, Colour Channel Analysis, Clone/Copy Detection, Compression Consistency, Metadata Integrity.`;
+Always include these indicators: Lighting Consistency, Shadow Direction, Noise Uniformity, Edge Artefacts, Colour Channel Analysis, Clone/Copy Detection, Compression Consistency, Metadata Integrity. Do not include any markdown, headers, or explanation. Return only the raw JSON object.`;
 
 const OBJECT_PROMPT = `You are a computer vision expert. Analyse the image and respond ONLY with a valid JSON object in this exact structure:
+
 {
   "objects": [
     { "name": "<object name>", "confidence": <integer 0-100>, "location": "<where in the image>", "detail": "<brief description>" }
@@ -26,9 +27,12 @@ const OBJECT_PROMPT = `You are a computer vision expert. Analyse the image and r
   "scene_type": "<indoor/outdoor/studio/etc>",
   "summary": "<2-3 sentence summary of all objects found>",
   "dominant_objects": ["<top 3 most prominent objects>"]
-}`;
+}
+
+Do not include any markdown, headers, or explanation. Return only the raw JSON object.`;
 
 const FACE_PROMPT = `You are a facial analysis expert for digital forensics. Analyse any faces in the image and respond ONLY with a valid JSON object in this exact structure:
+
 {
   "faces_detected": <integer>,
   "faces": [
@@ -37,9 +41,11 @@ const FACE_PROMPT = `You are a facial analysis expert for digital forensics. Ana
   "summary": "<2-3 sentence summary of facial analysis>",
   "forensic_notes": "<any forensic observations about the faces>"
 }
-If no faces are detected, return faces_detected as 0 and empty faces array.`;
+
+If no faces are detected, return faces_detected as 0 and empty faces array. Do not include any markdown, headers, or explanation. Return only the raw JSON object.`;
 
 const CONTENT_PROMPT = `You are a digital forensics content analyst. Perform a full content analysis of the image and respond ONLY with a valid JSON object in this exact structure:
+
 {
   "scene_description": "<detailed description of the full scene>",
   "context": "<what is happening in this image>",
@@ -50,10 +56,10 @@ const CONTENT_PROMPT = `You are a digital forensics content analyst. Perform a f
   "forensic_relevance": "<assessment of this image's potential relevance in a forensic investigation>",
   "summary": "<2-3 sentence overall content summary>"
 }
-Content flag categories to always include: Violence, Adult Content, Sensitive Persons, Misinformation Risk, Copyright Indicators.`;
+
+Content flag categories to always include: Violence, Adult Content, Sensitive Persons, Misinformation Risk, Copyright Indicators. Do not include any markdown, headers, or explanation. Return only the raw JSON object.`;
 
 function App() {
-
   const [image, setImage] = useState(null);
   const [mode, setMode] = useState('tampering');
   const [result, setResult] = useState(null);
@@ -103,7 +109,13 @@ function App() {
                 },
                 {
                   type: 'text',
-                  text: 'Analyse this image for signs of digital manipulation or tampering. Apply all relevant forensic techniques.',
+                  text: mode === 'tampering'
+                    ? 'Analyse this image for signs of digital manipulation or tampering. Apply all relevant forensic techniques.'
+                    : mode === 'object'
+                    ? 'Identify and list all objects visible in this image.'
+                    : mode === 'face'
+                    ? 'Detect and analyse all faces in this image.'
+                    : 'Perform a full content analysis of this image.',
                 },
               ],
             },
@@ -148,13 +160,13 @@ function App() {
         <h1>🔍 Forensic Image Analyser</h1>
         <p>Upload an image to detect signs of digital tampering using AI</p>
       </div>
-      
-    <div className="mode-selector">
-      <button className={mode === 'tampering' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('tampering'); setResult(null); }}>🔍 Tampering Detection</button>
-      <button className={mode === 'object' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('object'); setResult(null); }}>📦 Object Recognition</button>
-      <button className={mode === 'face' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('face'); setResult(null); }}>👤 Face Recognition</button>
-      <button className={mode === 'content' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('content'); setResult(null); }}>📋 Content Analysis</button>
-    </div>
+
+      <div className="mode-selector">
+        <button className={mode === 'tampering' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('tampering'); setResult(null); }}>🔍 Tampering Detection</button>
+        <button className={mode === 'object' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('object'); setResult(null); }}>📦 Object Recognition</button>
+        <button className={mode === 'face' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('face'); setResult(null); }}>👤 Face Recognition</button>
+        <button className={mode === 'content' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('content'); setResult(null); }}>📋 Content Analysis</button>
+      </div>
 
       <div className="upload-section">
         <div className="upload-zone" onClick={() => fileRef.current.click()}>
@@ -198,47 +210,95 @@ function App() {
 
       {result && (
         <div className="results">
-          <div className="verdict" style={{ borderColor: verdictColor[result.verdict] }}>
-            <h2 style={{ color: verdictColor[result.verdict] }}>{result.verdict}</h2>
-            <div className="confidence">
-              <span>Confidence: {result.confidence}%</span>
-              <div className="bar">
-                <div
-                  className="bar-fill"
-                  style={{ width: `${result.confidence}%`, background: verdictColor[result.verdict] }}
-                />
+
+          {mode === 'tampering' && (
+            <>
+              <div className="verdict" style={{ borderColor: verdictColor[result.verdict] }}>
+                <h2 style={{ color: verdictColor[result.verdict] }}>{result.verdict}</h2>
+                <div className="confidence">
+                  <span>Confidence: {result.confidence}%</span>
+                  <div className="bar">
+                    <div className="bar-fill" style={{ width: `${result.confidence}%`, background: verdictColor[result.verdict] }} />
+                  </div>
+                </div>
+                <p>{result.summary}</p>
               </div>
-            </div>
-            <p>{result.summary}</p>
-          </div>
-
-          <div className="indicators">
-            <h3>Forensic Indicators</h3>
-            {result.indicators.map((ind, i) => (
-              <div key={i} className="indicator-row">
-                <span style={{ color: statusColor[ind.status] }}>●</span>
-                <strong>{ind.label}</strong>
-                <span className="detail">{ind.detail}</span>
+              <div className="indicators">
+                <h3>Forensic Indicators</h3>
+                {result.indicators.map((ind, i) => (
+                  <div key={i} className="indicator-row">
+                    <span style={{ color: statusColor[ind.status] }}>●</span>
+                    <strong>{ind.label}</strong>
+                    <span className="detail">{ind.detail}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+              <div className="section"><h3>Metadata Observations</h3><p>{result.metadata_observations}</p></div>
+              <div className="section"><h3>Techniques Applied</h3><ul>{result.forensic_techniques_applied.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+              <div className="section"><h3>Recommendation</h3><p>{result.recommendation}</p></div>
+            </>
+          )}
 
-          <div className="section">
-            <h3>Metadata Observations</h3>
-            <p>{result.metadata_observations}</p>
-          </div>
+          {mode === 'object' && (
+            <>
+              <div className="section"><h3>Scene Type</h3><p>{result.scene_type}</p></div>
+              <div className="section"><h3>Summary</h3><p>{result.summary}</p></div>
+              <div className="indicators">
+                <h3>Objects Detected</h3>
+                {result.objects.map((obj, i) => (
+                  <div key={i} className="indicator-row">
+                    <span style={{ color: '#3b82f6' }}>●</span>
+                    <strong>{obj.name}</strong>
+                    <span className="detail">{obj.location} — {obj.detail} (Confidence: {obj.confidence}%)</span>
+                  </div>
+                ))}
+              </div>
+              <div className="section"><h3>Dominant Objects</h3><ul>{result.dominant_objects.map((o, i) => <li key={i}>{o}</li>)}</ul></div>
+            </>
+          )}
 
-          <div className="section">
-            <h3>Techniques Applied</h3>
-            <ul>
-              {result.forensic_techniques_applied.map((t, i) => <li key={i}>{t}</li>)}
-            </ul>
-          </div>
+          {mode === 'face' && (
+            <>
+              <div className="verdict" style={{ borderColor: result.faces_detected > 0 ? '#3b82f6' : '#64748b' }}>
+                <h2 style={{ color: result.faces_detected > 0 ? '#3b82f6' : '#64748b' }}>
+                  {result.faces_detected} {result.faces_detected === 1 ? 'Face' : 'Faces'} Detected
+                </h2>
+                <p>{result.summary}</p>
+              </div>
+              {result.faces.map((face, i) => (
+                <div key={i} className="indicators">
+                  <h3>Face {face.id}</h3>
+                  <div className="indicator-row"><span style={{ color: '#3b82f6' }}>●</span><strong>Location</strong><span className="detail">{face.location}</span></div>
+                  <div className="indicator-row"><span style={{ color: '#3b82f6' }}>●</span><strong>Estimated Age</strong><span className="detail">{face.estimated_age}</span></div>
+                  <div className="indicator-row"><span style={{ color: '#3b82f6' }}>●</span><strong>Emotion</strong><span className="detail">{face.emotion}</span></div>
+                  <div className="indicator-row"><span style={{ color: '#3b82f6' }}>●</span><strong>Attributes</strong><span className="detail">{face.attributes.join(', ')}</span></div>
+                  <div className="indicator-row"><span style={{ color: '#3b82f6' }}>●</span><strong>Detail</strong><span className="detail">{face.detail}</span></div>
+                </div>
+              ))}
+              <div className="section"><h3>Forensic Notes</h3><p>{result.forensic_notes}</p></div>
+            </>
+          )}
 
-          <div className="section">
-            <h3>Recommendation</h3>
-            <p>{result.recommendation}</p>
-          </div>
+          {mode === 'content' && (
+            <>
+              <div className="section"><h3>Scene Description</h3><p>{result.scene_description}</p></div>
+              <div className="section"><h3>Context</h3><p>{result.context}</p></div>
+              <div className="indicators">
+                <h3>Content Flags</h3>
+                {result.content_flags.map((flag, i) => (
+                  <div key={i} className="indicator-row">
+                    <span style={{ color: flag.status === 'clear' ? '#22c55e' : flag.status === 'warning' ? '#f59e0b' : '#ef4444' }}>●</span>
+                    <strong>{flag.category}</strong>
+                    <span className="detail">{flag.detail}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="section"><h3>Metadata Clues</h3><p>{result.metadata_clues}</p></div>
+              <div className="section"><h3>Forensic Relevance</h3><p>{result.forensic_relevance}</p></div>
+              <div className="section"><h3>Summary</h3><p>{result.summary}</p></div>
+            </>
+          )}
+
         </div>
       )}
     </div>
