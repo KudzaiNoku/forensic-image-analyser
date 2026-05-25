@@ -1,4 +1,5 @@
 {
+  "proxy": "https://api.anthropic.com",
   "name": "forensic-image-analyser",
   "version": "0.1.0",
   "private": true,

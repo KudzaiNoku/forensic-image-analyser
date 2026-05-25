@@ -48,7 +48,7 @@ function App() {
     setResult(null);
     try {
       const response = await axios.post(
-        'https://api.anthropic.com/v1/messages',
+        '/v1/messages',
         {
           model: 'claude-opus-4-5',
           max_tokens: 1500,
@@ -78,7 +78,7 @@ function App() {
             'Content-Type': 'application/json',
             'x-api-key': process.env.REACT_APP_ANTHROPIC_API_KEY,
             'anthropic-version': '2023-06-01',
-            'anthropic-dangerous-direct-browser-calls': 'true',
+            'anthropic-dangerous-direct-browser-access': 'true',
           },
         }
       );
