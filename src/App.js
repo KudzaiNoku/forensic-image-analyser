@@ -18,8 +18,44 @@ const SYSTEM_PROMPT = `You are a digital forensics expert specialising in image 
 
 Always include these indicators: Lighting Consistency, Shadow Direction, Noise Uniformity, Edge Artefacts, Colour Channel Analysis, Clone/Copy Detection, Compression Consistency, Metadata Integrity.`;
 
+const OBJECT_PROMPT = `You are a computer vision expert. Analyse the image and respond ONLY with a valid JSON object in this exact structure:
+{
+  "objects": [
+    { "name": "<object name>", "confidence": <integer 0-100>, "location": "<where in the image>", "detail": "<brief description>" }
+  ],
+  "scene_type": "<indoor/outdoor/studio/etc>",
+  "summary": "<2-3 sentence summary of all objects found>",
+  "dominant_objects": ["<top 3 most prominent objects>"]
+}`;
+
+const FACE_PROMPT = `You are a facial analysis expert for digital forensics. Analyse any faces in the image and respond ONLY with a valid JSON object in this exact structure:
+{
+  "faces_detected": <integer>,
+  "faces": [
+    { "id": <integer>, "location": "<where in image>", "estimated_age": "<age range>", "emotion": "<dominant emotion>", "attributes": ["<attribute 1>", "<attribute 2>"], "detail": "<brief description>" }
+  ],
+  "summary": "<2-3 sentence summary of facial analysis>",
+  "forensic_notes": "<any forensic observations about the faces>"
+}
+If no faces are detected, return faces_detected as 0 and empty faces array.`;
+
+const CONTENT_PROMPT = `You are a digital forensics content analyst. Perform a full content analysis of the image and respond ONLY with a valid JSON object in this exact structure:
+{
+  "scene_description": "<detailed description of the full scene>",
+  "context": "<what is happening in this image>",
+  "content_flags": [
+    { "category": "<flag category>", "status": "clear" | "warning" | "flagged", "detail": "<explanation>" }
+  ],
+  "metadata_clues": "<any visual clues about when/where/how this was taken>",
+  "forensic_relevance": "<assessment of this image's potential relevance in a forensic investigation>",
+  "summary": "<2-3 sentence overall content summary>"
+}
+Content flag categories to always include: Violence, Adult Content, Sensitive Persons, Misinformation Risk, Copyright Indicators.`;
+
 function App() {
+
   const [image, setImage] = useState(null);
+  const [mode, setMode] = useState('tampering');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -52,7 +88,7 @@ function App() {
         {
           model: 'claude-opus-4-5',
           max_tokens: 1500,
-          system: SYSTEM_PROMPT,
+          system: mode === 'tampering' ? SYSTEM_PROMPT : mode === 'object' ? OBJECT_PROMPT : mode === 'face' ? FACE_PROMPT : CONTENT_PROMPT,
           messages: [
             {
               role: 'user',
@@ -112,6 +148,13 @@ function App() {
         <h1>🔍 Forensic Image Analyser</h1>
         <p>Upload an image to detect signs of digital tampering using AI</p>
       </div>
+      
+    <div className="mode-selector">
+      <button className={mode === 'tampering' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('tampering'); setResult(null); }}>🔍 Tampering Detection</button>
+      <button className={mode === 'object' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('object'); setResult(null); }}>📦 Object Recognition</button>
+      <button className={mode === 'face' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('face'); setResult(null); }}>👤 Face Recognition</button>
+      <button className={mode === 'content' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('content'); setResult(null); }}>📋 Content Analysis</button>
+    </div>
 
       <div className="upload-section">
         <div className="upload-zone" onClick={() => fileRef.current.click()}>

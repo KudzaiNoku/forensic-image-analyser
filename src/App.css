@@ -269,3 +269,34 @@ body {
   left: 0;
   color: #3b82f6;
 }
+
+.mode-selector {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+
+.mode-btn {
+  flex: 1;
+  padding: 10px 16px;
+  background: #0f1f35;
+  color: #64748b;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.mode-btn:hover {
+  border-color: #3b82f6;
+  color: #e2e8f0;
+}
+
+.mode-btn.active {
+  background: #1d4ed8;
+  color: white;
+  border-color: #1d4ed8;
+}
