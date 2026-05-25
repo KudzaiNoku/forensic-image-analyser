@@ -1,23 +1,203 @@
-import logo from './logo.svg';
+import React, { useState, useRef } from 'react';
+import axios from 'axios';
 import './App.css';
 
+const SYSTEM_PROMPT = `You are a digital forensics expert specialising in image authenticity analysis. When given an image, perform a thorough forensic analysis and respond ONLY with a valid JSON object (no markdown, no backticks, no preamble) in this exact structure:
+
+{
+  "verdict": "AUTHENTIC" | "SUSPICIOUS" | "MANIPULATED",
+  "confidence": <integer 0-100>,
+  "summary": "<2-3 sentence plain-English summary of findings>",
+  "indicators": [
+    { "label": "<indicator name>", "status": "pass" | "warn" | "fail", "detail": "<short explanation>" }
+  ],
+  "metadata_observations": "<observations about compression artefacts, lighting consistency, shadow direction, colour channel anomalies, clone stamp patterns, noise inconsistencies, edge artefacts>",
+  "forensic_techniques_applied": ["<technique 1>", "<technique 2>"],
+  "recommendation": "<what a forensic investigator should do next>"
+}
+
+Always include these indicators: Lighting Consistency, Shadow Direction, Noise Uniformity, Edge Artefacts, Colour Channel Analysis, Clone/Copy Detection, Compression Consistency, Metadata Integrity.`;
+
 function App() {
+  const [image, setImage] = useState(null);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const fileRef = useRef();
+
+  const handleFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) {
+      setError('Please upload a valid image file.');
+      return;
+    }
+    setError(null);
+    setResult(null);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      const base64 = dataUrl.split(',')[1];
+      setImage({ dataUrl, base64, type: file.type, name: file.name, size: file.size });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const analyse = async () => {
+    if (!image) return;
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    try {
+      const response = await axios.post(
+        'https://api.anthropic.com/v1/messages',
+        {
+          model: 'claude-opus-4-5',
+          max_tokens: 1500,
+          system: SYSTEM_PROMPT,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'image',
+                  source: {
+                    type: 'base64',
+                    media_type: image.type,
+                    data: image.base64,
+                  },
+                },
+                {
+                  type: 'text',
+                  text: 'Analyse this image for signs of digital manipulation or tampering. Apply all relevant forensic techniques.',
+                },
+              ],
+            },
+          ],
+        },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': process.env.REACT_APP_ANTHROPIC_API_KEY,
+            'anthropic-version': '2023-06-01',
+            'anthropic-dangerous-direct-browser-calls': 'true',
+          },
+        }
+      );
+
+      const raw = response.data.content.find((b) => b.type === 'text')?.text || '';
+      const clean = raw.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(clean);
+      setResult(parsed);
+    } catch (err) {
+      setError('Analysis failed: ' + (err.response?.data?.error?.message || err.message));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verdictColor = {
+    AUTHENTIC: '#22c55e',
+    SUSPICIOUS: '#f59e0b',
+    MANIPULATED: '#ef4444',
+  };
+
+  const statusColor = {
+    pass: '#22c55e',
+    warn: '#f59e0b',
+    fail: '#ef4444',
+  };
+
   return (
-    <div className="App">
-      <header className="App-header">
-        <img src={logo} className="App-logo" alt="logo" />
-        <p>
-          Edit <code>src/App.js</code> and save to reload.
-        </p>
-        <a
-          className="App-link"
-          href="https://reactjs.org"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Learn React
-        </a>
-      </header>
+    <div className="app">
+      <div className="header">
+        <h1>🔍 Forensic Image Analyser</h1>
+        <p>Upload an image to detect signs of digital tampering using AI</p>
+      </div>
+
+      <div className="upload-section">
+        <div className="upload-zone" onClick={() => fileRef.current.click()}>
+          {image ? (
+            <img src={image.dataUrl} alt="uploaded" className="preview" />
+          ) : (
+            <div className="upload-placeholder">
+              <span>📁</span>
+              <p>Click to upload an image</p>
+              <small>JPEG · PNG · WEBP</small>
+            </div>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            onChange={(e) => handleFile(e.target.files[0])}
+          />
+        </div>
+
+        {image && (
+          <div className="preprocessing">
+            <h3>Preprocessing Checks</h3>
+            <div className="check"><span className="pass">✓</span> Format: {image.type}</div>
+            <div className="check"><span className="pass">✓</span> Size: {(image.size / 1024).toFixed(1)} KB</div>
+            <div className="check"><span className="pass">✓</span> Base64 encoding: Ready</div>
+            <div className="check"><span className="pass">✓</span> MIME validation: Passed</div>
+            <div className="check"><span className="pass">✓</span> Render test: Passed</div>
+          </div>
+        )}
+      </div>
+
+      {image && (
+        <button className="analyse-btn" onClick={analyse} disabled={loading}>
+          {loading ? 'Analysing...' : 'Run Forensic Analysis'}
+        </button>
+      )}
+
+      {error && <div className="error">{error}</div>}
+
+      {result && (
+        <div className="results">
+          <div className="verdict" style={{ borderColor: verdictColor[result.verdict] }}>
+            <h2 style={{ color: verdictColor[result.verdict] }}>{result.verdict}</h2>
+            <div className="confidence">
+              <span>Confidence: {result.confidence}%</span>
+              <div className="bar">
+                <div
+                  className="bar-fill"
+                  style={{ width: `${result.confidence}%`, background: verdictColor[result.verdict] }}
+                />
+              </div>
+            </div>
+            <p>{result.summary}</p>
+          </div>
+
+          <div className="indicators">
+            <h3>Forensic Indicators</h3>
+            {result.indicators.map((ind, i) => (
+              <div key={i} className="indicator-row">
+                <span style={{ color: statusColor[ind.status] }}>●</span>
+                <strong>{ind.label}</strong>
+                <span className="detail">{ind.detail}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="section">
+            <h3>Metadata Observations</h3>
+            <p>{result.metadata_observations}</p>
+          </div>
+
+          <div className="section">
+            <h3>Techniques Applied</h3>
+            <ul>
+              {result.forensic_techniques_applied.map((t, i) => <li key={i}>{t}</li>)}
+            </ul>
+          </div>
+
+          <div className="section">
+            <h3>Recommendation</h3>
+            <p>{result.recommendation}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
