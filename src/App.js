@@ -2,6 +2,8 @@ import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import './App.css';
 
+// --- SYSTEM PROMPTS: instructions sent to Claude per mode ---
+
 const SYSTEM_PROMPT = `You are a digital forensics expert specialising in image authenticity analysis. When given an image, perform a thorough forensic analysis and respond ONLY with a valid JSON object (no markdown, no backticks, no preamble) in this exact structure:
 
 {
@@ -60,6 +62,8 @@ const CONTENT_PROMPT = `You are a digital forensics content analyst. Perform a f
 Content flag categories to always include: Violence, Adult Content, Sensitive Persons, Misinformation Risk, Copyright Indicators. Do not include any markdown, headers, or explanation. Return only the raw JSON object.`;
 
 function App() {
+
+  // --- state variables ---
   const [image, setImage] = useState(null);
   const [mode, setMode] = useState('tampering');
   const [result, setResult] = useState(null);
@@ -67,22 +71,49 @@ function App() {
   const [error, setError] = useState(null);
   const fileRef = useRef();
 
+  // --- PREPROCESSING STARTS HERE ---
   const handleFile = (file) => {
-    if (!file || !file.type.startsWith('image/')) {
-      setError('Please upload a valid image file.');
-      return;
-    }
-    setError(null);
-    setResult(null);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const dataUrl = e.target.result;
-      const base64 = dataUrl.split(',')[1];
-      setImage({ dataUrl, base64, type: file.type, name: file.name, size: file.size });
-    };
-    reader.readAsDataURL(file);
-  };
 
+      // CHECK 1: MIME type validation
+      if (!file || !file.type.startsWith('image/')) {
+        setError('Please upload a valid image file.');
+        return;
+      }
+
+      // CHECK 2: file format (is it JPEG, PNG, or WEBP?)
+      const acceptedFormats = ['image/jpeg', 'image/png', 'image/webp'];
+      if (!acceptedFormats.includes(file.type)) {
+        setError('Unsupported format. Please upload a JPEG, PNG, or WEBP image.');
+        return;
+      }
+
+      // CHECK 3: file size
+      const maxSize = 20 * 1024 * 1024;
+      if (file.size > maxSize) {
+        setError('File too large. Please upload an image under 20MB.');
+        return;
+      }
+
+      setError(null);
+      setResult(null);
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const dataUrl = e.target.result;
+
+        // CHECK 4: base64 encoding ,convert image to string the API can accept
+        const base64 = dataUrl.split(',')[1];
+
+        // CHECK 5: render test ,set in state so image renders in upload zone
+        // if the image is corrupt or unreadable it will fail to display here
+        setImage({ dataUrl, base64, type: file.type, name: file.name, size: file.size });
+      };
+
+      reader.readAsDataURL(file);
+    };
+  // --- PREPROCESSING ENDS HERE ---
+
+  // --- API CALL TO CLAUDE STARTS HERE ---
   const analyse = async () => {
     if (!image) return;
     setLoading(true);
@@ -94,6 +125,7 @@ function App() {
         {
           model: 'claude-opus-4-5',
           max_tokens: 1500,
+          // system prompt switches based on selected mode
           system: mode === 'tampering' ? SYSTEM_PROMPT : mode === 'object' ? OBJECT_PROMPT : mode === 'face' ? FACE_PROMPT : CONTENT_PROMPT,
           messages: [
             {
@@ -104,11 +136,12 @@ function App() {
                   source: {
                     type: 'base64',
                     media_type: image.type,
-                    data: image.base64,
+                    data: image.base64, // preprocessed base64 image sent to Claude
                   },
                 },
                 {
                   type: 'text',
+                  // user prompt switches based on selected mode
                   text: mode === 'tampering'
                     ? 'Analyse this image for signs of digital manipulation or tampering. Apply all relevant forensic techniques.'
                     : mode === 'object'
@@ -131,6 +164,7 @@ function App() {
         }
       );
 
+      // parse Claude's JSON response
       const raw = response.data.content.find((b) => b.type === 'text')?.text || '';
       const clean = raw.replace(/```json|```/g, '').trim();
       const parsed = JSON.parse(clean);
@@ -141,6 +175,7 @@ function App() {
       setLoading(false);
     }
   };
+  // --- API CALL TO CLAUDE ENDS HERE ---
 
   const verdictColor = {
     AUTHENTIC: '#22c55e',
@@ -161,6 +196,7 @@ function App() {
         <p>Upload an image to detect signs of digital tampering using AI</p>
       </div>
 
+      {/* --- mode selector --- */}
       <div className="mode-selector">
         <button className={mode === 'tampering' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('tampering'); setResult(null); }}>🔍 Tampering Detection</button>
         <button className={mode === 'object' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('object'); setResult(null); }}>📦 Object Recognition</button>
@@ -168,6 +204,7 @@ function App() {
         <button className={mode === 'content' ? 'mode-btn active' : 'mode-btn'} onClick={() => { setMode('content'); setResult(null); }}>📋 Content Analysis</button>
       </div>
 
+      {/* --- upload zone + preprocessing panel --- */}
       <div className="upload-section">
         <div className="upload-zone" onClick={() => fileRef.current.click()}>
           {image ? (
@@ -188,6 +225,7 @@ function App() {
           />
         </div>
 
+        {/* --- preprocessing panel (visible after image upload) --- */}
         {image && (
           <div className="preprocessing">
             <h3>Preprocessing Checks</h3>
@@ -208,6 +246,7 @@ function App() {
 
       {error && <div className="error">{error}</div>}
 
+      {/* --- RESULTS DISPLAY STARTS HERE --- */}
       {result && (
         <div className="results">
 
@@ -301,6 +340,8 @@ function App() {
 
         </div>
       )}
+      {/* --- RESULTS DISPLAY ENDS HERE --- */}
+
     </div>
   );
 }
